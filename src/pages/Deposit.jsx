@@ -11,16 +11,41 @@ const MIN = 50
 const CHIPS = [50, 100, 250, 500]
 const HOLD_MIN = 60
 
-// Only USDT on TRON (TRC20) is accepted.
-const DEPOSIT_ADDRESS = 'TPuff85NhMAfMoALCuqkVtdgmuJb7McG6D'
+// ---------------------------------------------------------------------------
+// Deposit addresses
+// DEFAULT_ADDRESSES apply to every user (existing and new) unless that user
+// has an entry in USER_ADDRESSES. Keys are `${SYMBOL}:${NETWORK}`.
+// ---------------------------------------------------------------------------
+const DEFAULT_ADDRESSES = {
+  'USDT:TRC20': 'TPuff85NhMAfMoALCuqkVtdgmuJb7McG6D',
+}
 
-const COINS = [
+// Per-user overrides, keyed by Supabase auth user id.
+// A coin/network that only appears here (e.g. BTC) is available to that user only.
+const USER_ADDRESSES = {
+  '28a6dac0-b1dd-45d2-8150-0bb33b1d2da4': {
+    'USDT:TRC20': 'TBurUP5s4NvRDSURq22HsAorcRu7NCuheB',
+    'BTC:BTC': '14wGB2QXrbtxBiH5oH7PBNKPEVjpJuw8kF',
+  },
+}
+
+const addressFor = (uid, sym, net) =>
+  USER_ADDRESSES[uid]?.[`${sym}:${net}`] || DEFAULT_ADDRESSES[`${sym}:${net}`] || null
+
+const ALL_COINS = [
   { s: 'USDT', n: 'Tether', dec: 2, stable: true, nets: ['TRC20'] },
+  { s: 'BTC', n: 'Bitcoin', dec: 8, stable: false, nets: ['BTC'] },
 ]
 
 const NETS = {
-  TRC20: { label: 'Tron (TRC20) - Low Fee', icon: 'TRX', address: DEPOSIT_ADDRESS },
+  TRC20: { label: 'Tron (TRC20) - Low Fee', icon: 'TRX' },
+  BTC: { label: 'Bitcoin (BTC)', icon: 'BTC' },
 }
+
+// Networks of a coin that have an address for this user
+const netsFor = (uid, coin) => coin.nets.filter((n) => addressFor(uid, coin.s, n))
+// Coins that have at least one usable network for this user
+const coinsFor = (uid) => ALL_COINS.filter((c) => netsFor(uid, c).length > 0)
 
 // [label, tone, icon, spin?]
 const BADGE = {
@@ -109,15 +134,20 @@ export default function Deposit() {
     try { await navigator.clipboard.writeText(String(text)); setCopied(key); setTimeout(() => setCopied(''), 1800) } catch { /* clipboard unavailable */ }
   }
 
+  const uid = user?.id
+  const availableCoins = coinsFor(uid)
+
   const amountOk = Number(amount) >= MIN
-  const coinInfo = COINS.find((c) => c.s === coin)
-  const coinItems = COINS.map((c) => ({ key: c.s, icon: c.s, title: c.s, sub: c.n }))
-  const netItems = (coinInfo?.nets || []).map((k) => ({ key: k, icon: NETS[k].icon, title: NETS[k].label }))
+  const coinInfo = availableCoins.find((c) => c.s === coin)
+  const coinNets = coinInfo ? netsFor(uid, coinInfo) : []
+  const coinItems = availableCoins.map((c) => ({ key: c.s, icon: c.s, title: c.s, sub: c.n }))
+  const netItems = coinNets.map((k) => ({ key: k, icon: NETS[k].icon, title: NETS[k].label }))
 
   const pickCoin = (s) => {
     setCoin(s)
-    const c = COINS.find((x) => x.s === s)
-    setNet(c.nets.length === 1 ? c.nets[0] : '')
+    const c = availableCoins.find((x) => x.s === s)
+    const nets = c ? netsFor(uid, c) : []
+    setNet(nets.length === 1 ? nets[0] : '')
   }
 
   const next = () => {
@@ -128,9 +158,9 @@ export default function Deposit() {
 
   const generate = async () => {
     setErr('')
-    const n = NETS[net]
-    if (!coinInfo || !n) return
-    if (coinInfo.s !== 'USDT' || net !== 'TRC20') return setErr('Only USDT on the Tron (TRC20) network is accepted.')
+    if (!coinInfo || !net) return
+    const address = addressFor(uid, coinInfo.s, net)
+    if (!address) return setErr('This currency/network is not available for your account.')
     setBusy(true)
     let price = 1
     if (!coinInfo.stable) {
@@ -144,10 +174,10 @@ export default function Deposit() {
     const usd = Number(amount)
     const coinAmt = (usd / price).toFixed(coinInfo.dec) // keep as string to avoid 1e-7 style output
     const expires = new Date(Date.now() + HOLD_MIN * 60000).toISOString()
-    const rec = { id: `local-${Date.now()}`, usd, symbol: coinInfo.s, network: net, address: n.address, amount: coinAmt, status: 'pending', expires, created: new Date().toISOString() }
+    const rec = { id: `local-${Date.now()}`, usd, symbol: coinInfo.s, network: net, address, amount: coinAmt, status: 'pending', expires, created: new Date().toISOString() }
     if (user) {
       const { data, error } = await supabase.from('deposits')
-        .insert({ user_id: user.id, usd_amount: usd, symbol: coinInfo.s, network: net, address: n.address, crypto_amount: coinAmt, status: 'pending', expires_at: expires })
+        .insert({ user_id: user.id, usd_amount: usd, symbol: coinInfo.s, network: net, address, crypto_amount: coinAmt, status: 'pending', expires_at: expires })
         .select().single()
       if (error || !data) {
         console.error('Deposit insert failed:', error)
@@ -302,7 +332,7 @@ export default function Deposit() {
                   <AlertCircle size={20} />
                   <div>
                     <b>Important</b>
-                    <p>Send only {dep.symbol} on the {NETS[dep.network].label} network. Sending any other cryptocurrency may result in permanent loss.</p>
+                    <p>Send only {dep.symbol} on the {NETS[dep.network]?.label || dep.network} network. Sending any other cryptocurrency may result in permanent loss.</p>
                   </div>
                 </div>
               )}
