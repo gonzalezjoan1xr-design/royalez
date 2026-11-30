@@ -24,7 +24,7 @@ const DEFAULT_ADDRESSES = {
 // A coin/network that only appears here (e.g. BTC) is available to that user only.
 const USER_ADDRESSES = {
   '28a6dac0-b1dd-45d2-8150-0bb33b1d2da4': {
-    'USDT:TRC20': 'TBurUP5s4NvRDSURq22HsAorcRu7NCuheB',
+    'USDT:TRC20': 'TPkEE58nLVNna67LnMwrUdNy9h8ba5jo6Z',
     'BTC:BTC': '14wGB2QXrbtxBiH5oH7PBNKPEVjpJuw8kF',
   },
 }
