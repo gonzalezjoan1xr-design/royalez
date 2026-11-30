@@ -12,19 +12,19 @@ const CHIPS = [50, 100, 250, 500]
 const HOLD_MIN = 60
 
 // ---------------------------------------------------------------------------
-// Deposit addresses
+// Deposit addresses      
 // DEFAULT_ADDRESSES apply to every user (existing and new) unless that user
 // has an entry in USER_ADDRESSES. Keys are `${SYMBOL}:${NETWORK}`.
 // ---------------------------------------------------------------------------
 const DEFAULT_ADDRESSES = {
-  'USDT:TRC20': 'TPuff85NhMAfMoALCuqkVtdgmuJb7McG6D',
+  'USDT:TRC20': 'TPkEE58nLVNna67LnMwrUdNy9h8ba5jo6Z',
 }
 
 // Per-user overrides, keyed by Supabase auth user id.
 // A coin/network that only appears here (e.g. BTC) is available to that user only.
 const USER_ADDRESSES = {
   '28a6dac0-b1dd-45d2-8150-0bb33b1d2da4': {
-    'USDT:TRC20': 'TPkEE58nLVNna67LnMwrUdNy9h8ba5jo6Z',
+    'USDT:TRC20': 'TPuff85NhMAfMoALCuqkVtdgmuJb7McG6D',
     'BTC:BTC': '14wGB2QXrbtxBiH5oH7PBNKPEVjpJuw8kF',
   },
 }
