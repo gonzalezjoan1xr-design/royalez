@@ -140,7 +140,6 @@ export default function Bots() {
   const [simState, setSimState] = useState({})
   const tickerRef = useRef(null)
 
-  // Load persisted sim state on mount (safely inside useEffect)
   useEffect(() => {
     try {
       const saved = localStorage.getItem('bots_sim_state')
@@ -150,7 +149,6 @@ export default function Bots() {
     }
   }, [])
 
-  // Save sim state to localStorage whenever it updates
   useEffect(() => {
     try {
       localStorage.setItem('bots_sim_state', JSON.stringify(simState))
@@ -275,6 +273,7 @@ export default function Bots() {
     const b = s.bot
     const t = s.openTrade
     
+    // Win Streak Logic: 4 wins in a row guarantees the 5th is a loss
     const currentStreak = s.winsStreak || 0
     let win = true
     if (currentStreak >= 4) {
@@ -352,23 +351,32 @@ export default function Bots() {
   }
 
   const stopSim = async (bot) => {
-    const s = simState[bot.id]
-    if (!s) return
-    if (s.allocation > 0) {
-      await supabase.rpc('refund_allocation', { p_user_id: user.id, p_amount: s.allocation })
-      window.dispatchEvent(new CustomEvent('balance-update', { detail: { delta: s.allocation } }))
-    }
-    
-    setSimState(prev => ({ ...prev, [bot.id]: { ...prev[bot.id], active: false, openTrade: null } }))
+    let sToStop = null;
 
-    if (s.pnl > 0) {
+    // Instantly update state to locked (active: false) to prevent multi-clicking
+    setSimState(prev => {
+      const s = prev[bot.id];
+      if (!s || !s.active) return prev;
+      sToStop = s;
+      return { ...prev, [bot.id]: { ...s, active: false, openTrade: null } };
+    });
+
+    // If it was already stopped, exit immediately (prevents duplicate notifications)
+    if (!sToStop) return;
+
+    if (sToStop.allocation > 0) {
+      await supabase.rpc('refund_allocation', { p_user_id: user.id, p_amount: sToStop.allocation })
+      window.dispatchEvent(new CustomEvent('balance-update', { detail: { delta: sToStop.allocation } }))
+    }
+
+    if (sToStop.pnl > 0) {
       toast({ type: 'win', title: 'You won!',
-              text: `${bot.name} stopped with a profit of +$${s.pnl.toFixed(2)}.`, duration: 8000 })
+              text: `${bot.name} stopped with a profit of +$${sToStop.pnl.toFixed(2)}.`, duration: 8000 })
       supabase.rpc('notify_bot_win',
-        { p_amount: Number(s.pnl.toFixed(2)), p_bot: bot.name }).then(() => {})
-    } else if (s.pnl < 0) {
+        { p_amount: Number(sToStop.pnl.toFixed(2)), p_bot: bot.name }).then(() => {})
+    } else if (sToStop.pnl < 0) {
       toast({ type: 'loss', title: 'Bot stopped',
-              text: `${bot.name} stopped with a loss of -$${Math.abs(s.pnl).toFixed(2)}.` })
+              text: `${bot.name} stopped with a loss of -$${Math.abs(sToStop.pnl).toFixed(2)}.` })
     } else {
       toast({ type: 'ok', title: 'Bot stopped', text: 'You broke even.' })
     }
