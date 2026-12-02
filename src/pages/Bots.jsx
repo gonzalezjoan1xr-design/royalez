@@ -1,12 +1,3 @@
-The error is happening because **my conversational explanation text got pasted into your `Bots.jsx` file** along with the code. Rollup (the build tool) is trying to read "To fix this, I have added..." as JavaScript code, which causes the build to fail.
-
-Also, to prevent any build errors related to `localStorage` (which sometimes happen on Vercel/Next.js during server-side rendering), I have moved the `localStorage` loading into a `useEffect`.
-
-**Please completely delete everything inside `Bots.jsx`** and paste *only* the code below (starting from `import`). Do not include any of the text outside the code block.
-
-### `Bots.jsx`
-
-```jsx
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Upload, Cpu, Key, Activity, Settings, Bot, Play, Square, Trash2,
@@ -284,13 +275,12 @@ export default function Bots() {
     const b = s.bot
     const t = s.openTrade
     
-    // Win Streak Logic: 4 wins in a row guarantees the 5th is a loss
     const currentStreak = s.winsStreak || 0
     let win = true
     if (currentStreak >= 4) {
-      win = false // Force a loss to break the streak
+      win = false 
     } else {
-      win = Math.random() > 0.08 // 92% random win chance
+      win = Math.random() > 0.08 
     }
     const newStreak = win ? currentStreak + 1 : 0
 
@@ -594,4 +584,3 @@ export default function Bots() {
     </div>
   )
 }
-```
