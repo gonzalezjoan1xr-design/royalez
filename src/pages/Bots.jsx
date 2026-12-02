@@ -1,3 +1,13 @@
+To fix this, I have added **local storage persistence** so the bot keeps running (and counting down) even if you navigate to a different page. When you return, it will pick up exactly where it left off. 
+
+I also implemented a **Win Streak tracker**: the bot will randomly win, but if it reaches **4 wins in a row, the 5th trade is a guaranteed loss**. If it happens to lose before that, the streak resets.
+
+You only need to update `Bots.jsx`. The CSS is perfect as it is.
+
+### `Bots.jsx`
+Replace your entire file with this.
+
+```jsx
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Upload, Cpu, Key, Activity, Settings, Bot, Play, Square, Trash2,
@@ -56,7 +66,6 @@ const PRO_BOT = {
   description: 'Professional algorithmic trading bot with advanced market analysis',
   risk: 'Medium',
   pair: 'XAU/USD',
-  lossChance: 0.08, // 92% Win Rate (Rare losses)
 }
 
 const SCAN_MSGS = [
@@ -138,8 +147,21 @@ export default function Bots() {
   const [interval, setIntervalV] = useState('1 minute')
   const [asset, setAsset] = useState('XAU/USD')
 
-  const [simState, setSimState] = useState({})
+  // Load persisted sim state on mount
+  const [simState, setSimState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('bots_sim_state')
+      return saved ? JSON.parse(saved) : {}
+    } catch { return {} }
+  })
   const tickerRef = useRef(null)
+
+  // Save sim state to localStorage whenever it updates
+  useEffect(() => {
+    try {
+      localStorage.setItem('bots_sim_state', JSON.stringify(simState))
+    } catch {}
+  }, [simState])
 
   const say = (t, m) =>
     toast({ type: t === 'ok' ? 'ok' : 'err',
@@ -211,7 +233,6 @@ export default function Bots() {
             continue
           }
           if (s.openTrade && now >= s.openTrade.closeAt) {
-            // FIXED: Removed the 'id' argument to prevent crash
             next[id] = resolveTrade(s, now)
             changed = true
             continue
@@ -259,7 +280,17 @@ export default function Bots() {
   const resolveTrade = (s, now) => {
     const b = s.bot
     const t = s.openTrade
-    const win = Math.random() > b.lossChance
+    
+    // Win Streak Logic: 4 wins in a row guarantees the 5th is a loss
+    const currentStreak = s.winsStreak || 0
+    let win = true
+    if (currentStreak >= 4) {
+      win = false // Force a loss
+    } else {
+      win = Math.random() > 0.08 // 92% random win chance
+    }
+    const newStreak = win ? currentStreak + 1 : 0
+
     const move = rnd(0.0008, 0.0025)
     const exit = win ? t.price * (1 + move) : t.price * (1 - move)
     const pnl = win ? rnd(40, 70) : -rnd(15, 35)
@@ -283,6 +314,7 @@ export default function Bots() {
       openTrade: null,
       trades: s.trades + 1,
       wins: s.wins + (win ? 1 : 0),
+      winsStreak: newStreak,
       pnl: s.pnl + pnl,
       lastTrade: { side: t.side, price: t.price, exit, pnl, win, pair: b.pair, isPending: false },
       nextTradeAt: now + 60_000, 
@@ -313,7 +345,7 @@ export default function Bots() {
       [bot.id]: {
         bot, active: true,
         allocation: alloc,
-        trades: 0, wins: 0, pnl: 0,
+        trades: 0, wins: 0, winsStreak: 0, pnl: 0,
         openTrade: null,
         lastTrade: null,
         nextTradeAt: Date.now() + 60_000,
@@ -333,6 +365,7 @@ export default function Bots() {
       await supabase.rpc('refund_allocation', { p_user_id: user.id, p_amount: s.allocation })
       window.dispatchEvent(new CustomEvent('balance-update', { detail: { delta: s.allocation } }))
     }
+    
     setSimState(prev => ({ ...prev, [bot.id]: { ...prev[bot.id], active: false, openTrade: null } }))
 
     if (s.pnl > 0) {
@@ -558,3 +591,4 @@ export default function Bots() {
     </div>
   )
 }
+```
