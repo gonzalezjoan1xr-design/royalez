@@ -1,11 +1,10 @@
-To fix this, I have added **local storage persistence** so the bot keeps running (and counting down) even if you navigate to a different page. When you return, it will pick up exactly where it left off. 
+The error is happening because **my conversational explanation text got pasted into your `Bots.jsx` file** along with the code. Rollup (the build tool) is trying to read "To fix this, I have added..." as JavaScript code, which causes the build to fail.
 
-I also implemented a **Win Streak tracker**: the bot will randomly win, but if it reaches **4 wins in a row, the 5th trade is a guaranteed loss**. If it happens to lose before that, the streak resets.
+Also, to prevent any build errors related to `localStorage` (which sometimes happen on Vercel/Next.js during server-side rendering), I have moved the `localStorage` loading into a `useEffect`.
 
-You only need to update `Bots.jsx`. The CSS is perfect as it is.
+**Please completely delete everything inside `Bots.jsx`** and paste *only* the code below (starting from `import`). Do not include any of the text outside the code block.
 
 ### `Bots.jsx`
-Replace your entire file with this.
 
 ```jsx
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -147,20 +146,24 @@ export default function Bots() {
   const [interval, setIntervalV] = useState('1 minute')
   const [asset, setAsset] = useState('XAU/USD')
 
-  // Load persisted sim state on mount
-  const [simState, setSimState] = useState(() => {
+  const [simState, setSimState] = useState({})
+  const tickerRef = useRef(null)
+
+  // Load persisted sim state on mount (safely inside useEffect)
+  useEffect(() => {
     try {
       const saved = localStorage.getItem('bots_sim_state')
-      return saved ? JSON.parse(saved) : {}
-    } catch { return {} }
-  })
-  const tickerRef = useRef(null)
+      if (saved) setSimState(JSON.parse(saved))
+    } catch (e) {
+      console.warn('Could not load state', e)
+    }
+  }, [])
 
   // Save sim state to localStorage whenever it updates
   useEffect(() => {
     try {
       localStorage.setItem('bots_sim_state', JSON.stringify(simState))
-    } catch {}
+    } catch (e) {}
   }, [simState])
 
   const say = (t, m) =>
@@ -285,7 +288,7 @@ export default function Bots() {
     const currentStreak = s.winsStreak || 0
     let win = true
     if (currentStreak >= 4) {
-      win = false // Force a loss
+      win = false // Force a loss to break the streak
     } else {
       win = Math.random() > 0.08 // 92% random win chance
     }
