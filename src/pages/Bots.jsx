@@ -50,7 +50,6 @@ const logTime = () => {
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`
 }
 
-/* The only bot shown after passkey unlock */
 const PRO_BOT = {
   id: 'sim-xau',
   name: 'Pro Trading Bot v2.1',
@@ -101,8 +100,7 @@ function AssetPicker({ value, onChange }) {
   }, [])
   return (
     <div className="bots__pick" ref={ref}>
-      <button type="button" className="bots__ctl" onClick={() => setOpen(o => !o)}
-              aria-haspopup="listbox" aria-expanded={open}>
+      <button type="button" className="bots__ctl" onClick={() => setOpen(o => !o)}>
         <span className="bots__ctl-val"><Flags pair={value} /> {value}</span>
         <ChevronDown size={16} />
       </button>
@@ -195,7 +193,6 @@ export default function Bots() {
             text: 'Your trading bots are now visible below.' })
   }
 
-  /* ------------------- ENGINE ------------------- */
   useEffect(() => {
     if (!user) return
     tickerRef.current = setInterval(() => {
@@ -208,19 +205,16 @@ export default function Bots() {
           const s = next[id]
           if (!s?.active) continue
 
-          // 1. Trade Countdown finished -> Open Trade
           if (!s.openTrade && now >= s.nextTradeAt) {
             next[id] = openTrade(s, now)
             changed = true
             continue
           }
-          // 2. Open Trade duration finished -> Resolve Trade
           if (s.openTrade && now >= s.openTrade.closeAt) {
             next[id] = resolveTrade(id, s, now)
             changed = true
             continue
           }
-          // 3. Background Scanning logs
           if (!s.openTrade && now >= s.nextScanAt) {
             next[id] = addScanLog(s, now)
             changed = true
@@ -248,7 +242,6 @@ export default function Bots() {
     const signal = SIGNAL_MSGS[Math.floor(Math.random() * SIGNAL_MSGS.length)]
     const ts = logTime()
     
-    // Log the action immediately
     const entry = [
       { ts, msg: signal, color: '#a78bfa' },
       { ts, msg: `${side === 'BUY' ? '✓ ' : ''}${side} ${b.pair} @ $${fmtPrice(price)}`,
@@ -257,14 +250,16 @@ export default function Bots() {
     return {
       ...s,
       log: [...entry, ...s.log].slice(0, 60),
-      openTrade: { side, price, closeAt: now + 3_000 }, // Trade resolves in 3s
+      openTrade: { side, price, closeAt: now + 3_000 },
+      // Immediately sets the Trade Card to PENDING so the page doesn't go blank
+      lastTrade: { side, price, pair: b.pair, exit: price, pnl: 0, win: null, isPending: true }
     }
   }
 
   const resolveTrade = (s, now) => {
     const b = s.bot
     const t = s.openTrade
-    const win = Math.random() > b.lossChance // 92% chance to win
+    const win = Math.random() > b.lossChance
     const move = rnd(0.0008, 0.0025)
     const exit = win ? t.price * (1 + move) : t.price * (1 - move)
     const pnl = win ? rnd(40, 70) : -rnd(15, 35)
@@ -289,8 +284,9 @@ export default function Bots() {
       trades: s.trades + 1,
       wins: s.wins + (win ? 1 : 0),
       pnl: s.pnl + pnl,
-      lastTrade: { side: t.side, price: t.price, exit, pnl, win, pair: b.pair },
-      nextTradeAt: now + 60_000, // Reset 1 minute countdown immediately
+      // Update card to show the win/loss
+      lastTrade: { side: t.side, price: t.price, exit, pnl, win, pair: b.pair, isPending: false },
+      nextTradeAt: now + 60_000, 
       nextScanAt: now + 12_000,
     }
   }
@@ -320,7 +316,7 @@ export default function Bots() {
         allocation: alloc,
         trades: 0, wins: 0, pnl: 0,
         openTrade: null,
-        lastTrade: null,
+        lastTrade: null, // starts blank until first trade
         nextTradeAt: Date.now() + 60_000,
         nextScanAt: Date.now() + 12_000,
         log: initial,
@@ -357,7 +353,6 @@ export default function Bots() {
     if (!s?.active) return null
     const target = s.openTrade ? s.openTrade.closeAt : s.nextTradeAt
     const ms = Math.max(0, target - Date.now())
-    // If trade is open (3s resolution), don't show percentage to 60s, just show it filling
     const pct = s.openTrade ? Math.min(100, 100 - (ms / 3000) * 100) : Math.min(100, 100 - (ms / 60_000) * 100)
     return { sec: (ms / 1000).toFixed(1), pct }
   }
@@ -516,21 +511,28 @@ export default function Bots() {
                         </div>
                       </div>
 
-                      {/* Persistent Trade Card (shows Buy/Sell) */}
+                      {/* PERSISTENT TRADE CARD */}
                       {s.lastTrade && (
-                        <div className={`bots__trade ${s.lastTrade.win ? 'win' : 'loss'}`}>
+                        <div className={`bots__trade ${s.lastTrade.isPending ? 'pending' : (s.lastTrade.win ? 'win' : 'loss')}`}>
                           <div className="bots__trade-row">
                             <span className={`bots__side ${s.lastTrade.side === 'BUY' ? 'buy' : 'sell'}`}>
                               {s.lastTrade.side}
                             </span>
                             <b>{s.lastTrade.pair}</b>
-                            <span className="bots__trade-pnl">
-                              {s.lastTrade.pnl >= 0 ? '+' : ''}${s.lastTrade.pnl.toFixed(2)}
-                              <small>{s.lastTrade.win ? 'WIN' : 'LOSS'}</small>
-                            </span>
+                            {!s.lastTrade.isPending && (
+                              <span className="bots__trade-pnl">
+                                {s.lastTrade.pnl >= 0 ? '+' : ''}${s.lastTrade.pnl.toFixed(2)}
+                                <small>{s.lastTrade.win ? 'WIN' : 'LOSS'}</small>
+                              </span>
+                            )}
+                            {s.lastTrade.isPending && (
+                              <span className="bots__trade-pnl" style={{ color: '#facc15' }}>
+                                PENDING
+                              </span>
+                            )}
                           </div>
                           <div className="bots__trade-meta">
-                            Entry: ${fmtPrice(s.lastTrade.price)} → Exit: ${fmtPrice(s.lastTrade.exit)}
+                            Entry: ${fmtPrice(s.lastTrade.price)} {!s.lastTrade.isPending && `→ Exit: $${fmtPrice(s.lastTrade.exit)}`}
                           </div>
                         </div>
                       )}
