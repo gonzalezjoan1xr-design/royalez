@@ -12,7 +12,6 @@ const EXT = /\.(py|js|ts|json|zip)$/i
 const MAX_MB = 5
 const INTERVALS = ['1 minute', '5 minutes', '15 minutes', '1 hour', '4 hours', '1 day']
 
-/* ---------- assets: XAU/USD & BTC/USD included ---------- */
 const PAIRS = [
   'XAU/USD', 'BTC/USD', 'EUR/USD', 'GBP/USD', 'USD/JPY',
   'AUD/USD', 'USD/CAD', 'USD/CHF', 'NZD/USD', 'EUR/GBP',
@@ -26,13 +25,9 @@ const RISK_BADGE = {
   High: ['aggressive', 'red'],
 }
 
-/* ============================================================
-   THE PASSKEY
-   ============================================================ */
 const SECRET_PASSKEY = 'AUXZ14CT9'
 const verifyPasskey = async (key) => key.trim().toUpperCase() === SECRET_PASSKEY
 
-/* ---------- helpers ---------- */
 const splitVersion = (n = '') => {
   const m = n.match(/^(.*?)\s+v(\d+(?:\.\d+)*)$/i)
   return m ? [m[1], `v${m[2]}`] : [n, null]
@@ -49,21 +44,20 @@ const priceFor = (pair) => {
 const fmtPrice = (n) =>
   n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/* HH:MM:SS.mmm — matches screenshots exactly */
 const logTime = () => {
   const d = new Date()
   const p = (n, l = 2) => String(n).padStart(l, '0')
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`
 }
 
-/* ---------- The ONLY seeded bot (matches screenshots) ---------- */
+/* The only bot shown after passkey unlock */
 const PRO_BOT = {
   id: 'sim-xau',
   name: 'Pro Trading Bot v2.1',
   description: 'Professional algorithmic trading bot with advanced market analysis',
   risk: 'Medium',
   pair: 'XAU/USD',
-  lossChance: 0.20, // ~80% win rate
+  lossChance: 0.08, // 92% Win Rate (Rare losses)
 }
 
 const SCAN_MSGS = [
@@ -75,6 +69,7 @@ const SCAN_MSGS = [
   'Checking support/resistance levels...',
   'Evaluating volume patterns...',
 ]
+
 const SIGNAL_MSGS = [
   'Golden cross forming',
   'MACD crossover detected',
@@ -82,7 +77,6 @@ const SIGNAL_MSGS = [
   'Bearish breakdown detected',
 ]
 
-/* ---------- small components ---------- */
 function Flags({ pair }) {
   const [a, b] = pair.split('/')
   return (
@@ -127,9 +121,6 @@ function AssetPicker({ value, onChange }) {
   )
 }
 
-/* ============================================================
-   MAIN PAGE
-   ============================================================ */
 export default function Bots() {
   const { user, profile } = useAuth()
   const balance = Number(profile?.balance || 0)
@@ -137,22 +128,18 @@ export default function Bots() {
   const [bots, setBots] = useState([])
   const [busy, setBusy] = useState('')
 
-  /* upload */
   const [file, setFile] = useState(null)
   const [drag, setDrag] = useState(false)
   const inputRef = useRef(null)
 
-  /* passkey gate */
   const [passkey, setPasskey] = useState('')
   const [passkeyOk, setPasskeyOk] = useState(false)
   const [unlocked, setUnlocked] = useState([])
 
-  /* settings */
   const [amount, setAmount] = useState('200')
   const [interval, setIntervalV] = useState('1 minute')
   const [asset, setAsset] = useState('XAU/USD')
 
-  /* sim state + shared ticker */
   const [simState, setSimState] = useState({})
   const tickerRef = useRef(null)
 
@@ -164,7 +151,6 @@ export default function Bots() {
     if (!user) return
     const { data } = await supabase
       .from('bots').select('*').eq('user_id', user.id)
-      // Ensure old seeded bots NEVER show up even if they exist in the DB
       .not('name', 'in', '("Bitcoin Accumulation","ETH DCA Pro","Pro Trading Bot v2.1")')
       .order('id')
     setBots(data || [])
@@ -172,10 +158,9 @@ export default function Bots() {
 
   useEffect(() => { load() }, [load])
 
-  /* ---------- upload ---------- */
   const pick = (f) => {
     if (!f) return
-    if (!EXT.test(f.name)) return say('err', 'Unsupported file type. Use .py, .js, .ts, .json or .zip.')
+    if (!EXT.test(f.name)) return say('err', 'Unsupported file type.')
     if (f.size > MAX_MB * 1024 * 1024) return say('err', `File is too large (max ${MAX_MB} MB).`)
     setFile(f)
   }
@@ -194,7 +179,6 @@ export default function Bots() {
     say('ok', 'Bot added to My Bots.'); load()
   }
 
-  /* ---------- passkey unlock ---------- */
   const activate = async (e) => {
     e.preventDefault()
     if (!passkey.trim()) return
@@ -211,9 +195,7 @@ export default function Bots() {
             text: 'Your trading bots are now visible below.' })
   }
 
-  /* ==========================================================
-     SIMULATION ENGINE
-     ========================================================== */
+  /* ------------------- ENGINE ------------------- */
   useEffect(() => {
     if (!user) return
     tickerRef.current = setInterval(() => {
@@ -226,19 +208,19 @@ export default function Bots() {
           const s = next[id]
           if (!s?.active) continue
 
-          /* 1. close an open trade */
-          if (s.openTrade && now >= s.openTrade.closeAt) {
-            next[id] = resolveTrade(id, s, now)
-            changed = true
-            continue
-          }
-          /* 2. open a new trade when countdown hits 0 */
+          // 1. Trade Countdown finished -> Open Trade
           if (!s.openTrade && now >= s.nextTradeAt) {
             next[id] = openTrade(s, now)
             changed = true
             continue
           }
-          /* 3. add a scan log every 12 s (pause during trade) */
+          // 2. Open Trade duration finished -> Resolve Trade
+          if (s.openTrade && now >= s.openTrade.closeAt) {
+            next[id] = resolveTrade(id, s, now)
+            changed = true
+            continue
+          }
+          // 3. Background Scanning logs
           if (!s.openTrade && now >= s.nextScanAt) {
             next[id] = addScanLog(s, now)
             changed = true
@@ -265,6 +247,8 @@ export default function Bots() {
     const side = Math.random() < 0.5 ? 'BUY' : 'SELL'
     const signal = SIGNAL_MSGS[Math.floor(Math.random() * SIGNAL_MSGS.length)]
     const ts = logTime()
+    
+    // Log the action immediately
     const entry = [
       { ts, msg: signal, color: '#a78bfa' },
       { ts, msg: `${side === 'BUY' ? '✓ ' : ''}${side} ${b.pair} @ $${fmtPrice(price)}`,
@@ -273,19 +257,18 @@ export default function Bots() {
     return {
       ...s,
       log: [...entry, ...s.log].slice(0, 60),
-      openTrade: { side, price, closeAt: now + 3_000 }, // closes 3s later
+      openTrade: { side, price, closeAt: now + 3_000 }, // Trade resolves in 3s
     }
   }
 
   const resolveTrade = (s, now) => {
     const b = s.bot
     const t = s.openTrade
-    const win = Math.random() > b.lossChance
+    const win = Math.random() > b.lossChance // 92% chance to win
     const move = rnd(0.0008, 0.0025)
     const exit = win ? t.price * (1 + move) : t.price * (1 - move)
     const pnl = win ? rnd(40, 70) : -rnd(15, 35)
 
-    /* DB + navbar side-effect */
     setTimeout(async () => {
       await supabase.rpc('increment_balance', { p_user_id: user.id, p_delta: pnl })
       window.dispatchEvent(new CustomEvent('balance-update', { detail: { delta: pnl } }))
@@ -307,12 +290,11 @@ export default function Bots() {
       wins: s.wins + (win ? 1 : 0),
       pnl: s.pnl + pnl,
       lastTrade: { side: t.side, price: t.price, exit, pnl, win, pair: b.pair },
-      nextTradeAt: now + 60_000, // 1 minute countdown resets
+      nextTradeAt: now + 60_000, // Reset 1 minute countdown immediately
       nextScanAt: now + 12_000,
     }
   }
 
-  /* ---------- start / stop ---------- */
   const startSim = async (bot) => {
     const alloc = Number(amount)
     if (balance <= 0) return say('err', 'Deposit funds to unlock your bots.')
@@ -371,24 +353,17 @@ export default function Bots() {
     }
   }
 
-  const resetBot = (botId) => {
-    setSimState(prev => ({ ...prev, [botId]: { active: false, openTrade: null } }))
-  }
-
-  /* ---------- countdown helpers ---------- */
   const countdown = (s) => {
     if (!s?.active) return null
     const target = s.openTrade ? s.openTrade.closeAt : s.nextTradeAt
     const ms = Math.max(0, target - Date.now())
-    return { sec: (ms / 1000).toFixed(1), pct: Math.min(100, 100 - (ms / 60_000) * 100) }
+    // If trade is open (3s resolution), don't show percentage to 60s, just show it filling
+    const pct = s.openTrade ? Math.min(100, 100 - (ms / 3000) * 100) : Math.min(100, 100 - (ms / 60_000) * 100)
+    return { sec: (ms / 1000).toFixed(1), pct }
   }
 
-  /* ==========================================================
-     RENDER
-     ========================================================== */
   return (
     <div className="bots">
-      {/* ---------- upload ---------- */}
       <section className="bots__card">
         <header className="bots__chead"><Upload size={22} /> Upload Trading Bot</header>
         <div className="bots__cbody">
@@ -420,7 +395,6 @@ export default function Bots() {
 
       <div className="bots__or"><span>OR</span></div>
 
-      {/* ---------- passkey ---------- */}
       <section className="bots__card">
         <header className="bots__chead"><Key size={22} /> Activate with Passkey</header>
         <form className="bots__cbody bots__pass" onSubmit={activate}>
@@ -433,7 +407,6 @@ export default function Bots() {
                      placeholder="Enter your trading bot passkey"
                      autoComplete="off" maxLength={12} />
             </label>
-            {/* Button brightens as soon as you type ANY character */}
             <button className="bots__psubmit" disabled={!passkey.trim() || busy === 'pass'}>
               <Activity size={18} /> {busy === 'pass' ? 'Checking…' : 'Submit Passkey'}
             </button>
@@ -442,7 +415,6 @@ export default function Bots() {
         </form>
       </section>
 
-      {/* ---------- settings ---------- */}
       <section className="bots__card bots__pad">
         <h2 className="bots__h2"><Settings size={20} /> Bot Settings</h2>
         <p className="bots__sub">Configure your bot before starting</p>
@@ -469,7 +441,6 @@ export default function Bots() {
         </div>
       </section>
 
-      {/* ---------- my bots (ONLY after passkey) ---------- */}
       {passkeyOk && (
         <section className="bots__card bots__pad">
           <h2 className="bots__h2">
@@ -501,13 +472,14 @@ export default function Bots() {
                     </span>
                   </div>
 
-                  {/* countdown bar — matches "39.0s / 1 minute" */}
                   {on && cd && (
                     <div className="bots__countdown">
                       <div className="bots__cd-track">
                         <div className="bots__cd-fill" style={{ width: `${cd.pct}%` }} />
                       </div>
-                      <span className="bots__cd-label">{cd.sec}s / 1 minute</span>
+                      <span className="bots__cd-label">
+                        {s.openTrade ? 'Executing...' : `${cd.sec}s / 1 minute`}
+                      </span>
                     </div>
                   )}
 
@@ -516,12 +488,11 @@ export default function Bots() {
                             onClick={() => on ? stopSim(b) : startSim(b)}>
                       {on ? <Square size={15} /> : <Play size={15} />} {on ? 'Stop' : 'Start'}
                     </button>
-                    <button className="bots__btn del" onClick={() => resetBot(b.id)}>
+                    <button className="bots__btn del" onClick={() => setSimState(prev => ({ ...prev, [b.id]: { active: false } }))}>
                       <Trash2 size={15} /> Delete
                     </button>
                   </div>
 
-                  {/* stats + trade + logs (only when running) */}
                   {on && (
                     <>
                       <div className="bots__stats">
@@ -545,6 +516,7 @@ export default function Bots() {
                         </div>
                       </div>
 
+                      {/* Persistent Trade Card (shows Buy/Sell) */}
                       {s.lastTrade && (
                         <div className={`bots__trade ${s.lastTrade.win ? 'win' : 'loss'}`}>
                           <div className="bots__trade-row">
@@ -575,56 +547,8 @@ export default function Bots() {
                           ))}
                         </div>
                       </div>
-
-                      {s.lastTrade && (
-                        <div className="bots__log bots__log--live">
-                          <div className="bots__log-head">
-                            <Activity size={14} /> Live Trade Log
-                          </div>
-                          <div className="bots__log-body">
-                            <div className="bots__log-line"
-                                 style={{ color: s.lastTrade.win ? '#00c853' : '#ff3b5c' }}>
-                              <Flags pair={s.lastTrade.pair} /> &nbsp;{s.lastTrade.pair}
-                              <span style={{ float: 'right' }}>
-                                {s.lastTrade.pnl >= 0 ? '+' : ''}${s.lastTrade.pnl.toFixed(2)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      )}
                     </>
                   )}
-                </article>
-              )
-            })}
-
-            {/* uploaded bots */}
-            {bots.map((b) => {
-              const [name, ver] = splitVersion(b.name)
-              const [riskLabel, riskTone] = RISK_BADGE[b.risk] || [String(b.risk || '').toLowerCase(), 'blue']
-              const on = b.status === 'Active'
-              return (
-                <article className="bots__item" key={b.id}>
-                  <span className="bots__ico"><Bot size={22} /></span>
-                  <div className="bots__info">
-                    <h3>{name} {ver && <small>{ver}</small>}</h3>
-                    <p>{b.description}</p>
-                  </div>
-                  <div className="bots__badges">
-                    <span className={`bots__badge ${riskTone}`}>{riskLabel}</span>
-                    <span className={`bots__badge ${on ? 'green' : 'amber'}`}>{on ? 'running' : 'stopped'}</span>
-                  </div>
-                  <div className="bots__acts">
-                    <button className={`bots__btn ${on ? 'stop' : 'start'}`} onClick={async () => {
-                      await supabase.from('bots').update({ status: on ? 'Paused' : 'Active' }).eq('id', b.id)
-                      load()
-                    }}>
-                      {on ? <Square size={15} /> : <Play size={15} />} {on ? 'Stop' : 'Start'}
-                    </button>
-                    <button className="bots__btn del" onClick={async () => {
-                      await supabase.from('bots').delete().eq('id', b.id); load()
-                    }}><Trash2 size={15} /> Delete</button>
-                  </div>
                 </article>
               )
             })}
