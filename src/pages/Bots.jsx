@@ -211,7 +211,8 @@ export default function Bots() {
             continue
           }
           if (s.openTrade && now >= s.openTrade.closeAt) {
-            next[id] = resolveTrade(id, s, now)
+            // FIXED: Removed the 'id' argument to prevent crash
+            next[id] = resolveTrade(s, now)
             changed = true
             continue
           }
@@ -251,7 +252,6 @@ export default function Bots() {
       ...s,
       log: [...entry, ...s.log].slice(0, 60),
       openTrade: { side, price, closeAt: now + 3_000 },
-      // Immediately sets the Trade Card to PENDING so the page doesn't go blank
       lastTrade: { side, price, pair: b.pair, exit: price, pnl: 0, win: null, isPending: true }
     }
   }
@@ -284,7 +284,6 @@ export default function Bots() {
       trades: s.trades + 1,
       wins: s.wins + (win ? 1 : 0),
       pnl: s.pnl + pnl,
-      // Update card to show the win/loss
       lastTrade: { side: t.side, price: t.price, exit, pnl, win, pair: b.pair, isPending: false },
       nextTradeAt: now + 60_000, 
       nextScanAt: now + 12_000,
@@ -316,7 +315,7 @@ export default function Bots() {
         allocation: alloc,
         trades: 0, wins: 0, pnl: 0,
         openTrade: null,
-        lastTrade: null, // starts blank until first trade
+        lastTrade: null,
         nextTradeAt: Date.now() + 60_000,
         nextScanAt: Date.now() + 12_000,
         log: initial,
@@ -511,7 +510,6 @@ export default function Bots() {
                         </div>
                       </div>
 
-                      {/* PERSISTENT TRADE CARD */}
                       {s.lastTrade && (
                         <div className={`bots__trade ${s.lastTrade.isPending ? 'pending' : (s.lastTrade.win ? 'win' : 'loss')}`}>
                           <div className="bots__trade-row">
