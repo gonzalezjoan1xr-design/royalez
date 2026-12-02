@@ -27,7 +27,7 @@ const RISK_BADGE = {
 }
 
 /* ============================================================
-   THE PASSKEY  (exactly as requested)
+   THE PASSKEY
    ============================================================ */
 const SECRET_PASSKEY = 'AUXZ14CT9'
 const verifyPasskey = async (key) => key.trim().toUpperCase() === SECRET_PASSKEY
@@ -56,17 +56,15 @@ const logTime = () => {
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`
 }
 
-/* ---------- the single seeded bot (matches screenshots) ---------- */
-const SIMULATED_BOTS = [
-  {
-    id: 'sim-xau',
-    name: 'Pro Trading Bot v2.1',
-    description: 'Professional algorithmic trading bot with advanced market analysis',
-    risk: 'Medium',
-    pair: 'XAU/USD',
-    lossChance: 0.20,           // ~80 % win rate
-  },
-]
+/* ---------- The ONLY seeded bot (matches screenshots) ---------- */
+const PRO_BOT = {
+  id: 'sim-xau',
+  name: 'Pro Trading Bot v2.1',
+  description: 'Professional algorithmic trading bot with advanced market analysis',
+  risk: 'Medium',
+  pair: 'XAU/USD',
+  lossChance: 0.20, // ~80% win rate
+}
 
 const SCAN_MSGS = [
   'Scanning market conditions...',
@@ -149,12 +147,12 @@ export default function Bots() {
   const [passkeyOk, setPasskeyOk] = useState(false)
   const [unlocked, setUnlocked] = useState([])
 
-  /* settings — default $200 / XAU/USD to match screenshots */
+  /* settings */
   const [amount, setAmount] = useState('200')
   const [interval, setIntervalV] = useState('1 minute')
   const [asset, setAsset] = useState('XAU/USD')
 
-  /* sim state + one shared ticker */
+  /* sim state + shared ticker */
   const [simState, setSimState] = useState({})
   const tickerRef = useRef(null)
 
@@ -166,7 +164,8 @@ export default function Bots() {
     if (!user) return
     const { data } = await supabase
       .from('bots').select('*').eq('user_id', user.id)
-      .not('name', 'in', '("Bitcoin Accumulation","ETH DCA Pro")')
+      // Ensure old seeded bots NEVER show up even if they exist in the DB
+      .not('name', 'in', '("Bitcoin Accumulation","ETH DCA Pro","Pro Trading Bot v2.1")')
       .order('id')
     setBots(data || [])
   }, [user])
@@ -198,13 +197,14 @@ export default function Bots() {
   /* ---------- passkey unlock ---------- */
   const activate = async (e) => {
     e.preventDefault()
-    const key = passkey.trim()
-    if (key.length !== 9) return
+    if (!passkey.trim()) return
+    
     setBusy('pass')
-    const ok = await verifyPasskey(key)
+    const ok = await verifyPasskey(passkey)
     setBusy('')
     if (!ok) return say('err', 'Invalid passkey.')
-    setUnlocked(SIMULATED_BOTS)
+
+    setUnlocked([PRO_BOT])
     setPasskeyOk(true)
     setPasskey('')
     toast({ type: 'ok', title: 'Passkey accepted',
@@ -213,12 +213,6 @@ export default function Bots() {
 
   /* ==========================================================
      SIMULATION ENGINE
-     ----------------------------------------------------------
-     Per bot state machine:
-       start → countdown 60 s → open trade
-             → 3 s later     → close trade  (win/loss card + log)
-             → reset 60 s countdown
-     A single 100 ms ticker drives every bot.
      ========================================================== */
   useEffect(() => {
     if (!user) return
@@ -279,7 +273,7 @@ export default function Bots() {
     return {
       ...s,
       log: [...entry, ...s.log].slice(0, 60),
-      openTrade: { side, price, closeAt: now + 3_000 },
+      openTrade: { side, price, closeAt: now + 3_000 }, // closes 3s later
     }
   }
 
@@ -291,7 +285,7 @@ export default function Bots() {
     const exit = win ? t.price * (1 + move) : t.price * (1 - move)
     const pnl = win ? rnd(40, 70) : -rnd(15, 35)
 
-    /* DB + navbar side-effect (once per trade) */
+    /* DB + navbar side-effect */
     setTimeout(async () => {
       await supabase.rpc('increment_balance', { p_user_id: user.id, p_delta: pnl })
       window.dispatchEvent(new CustomEvent('balance-update', { detail: { delta: pnl } }))
@@ -313,7 +307,7 @@ export default function Bots() {
       wins: s.wins + (win ? 1 : 0),
       pnl: s.pnl + pnl,
       lastTrade: { side: t.side, price: t.price, exit, pnl, win, pair: b.pair },
-      nextTradeAt: now + 60_000,
+      nextTradeAt: now + 60_000, // 1 minute countdown resets
       nextScanAt: now + 12_000,
     }
   }
@@ -435,11 +429,12 @@ export default function Bots() {
             <label className="bots__pin">
               <Key size={18} />
               <input value={passkey}
-                     onChange={(e) => setPasskey(e.target.value.replace(/\s/g, '').slice(0, 9))}
+                     onChange={(e) => setPasskey(e.target.value.toUpperCase().replace(/\s/g, ''))}
                      placeholder="Enter your trading bot passkey"
-                     autoComplete="off" maxLength={9} />
+                     autoComplete="off" maxLength={12} />
             </label>
-            <button className="bots__psubmit" disabled={passkey.length !== 9 || busy === 'pass'}>
+            {/* Button brightens as soon as you type ANY character */}
+            <button className="bots__psubmit" disabled={!passkey.trim() || busy === 'pass'}>
               <Activity size={18} /> {busy === 'pass' ? 'Checking…' : 'Submit Passkey'}
             </button>
           </div>
