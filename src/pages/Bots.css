@@ -7,7 +7,8 @@
   --b-dim: #a3a8a6;
   max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; color: #fff;
 }
-.bots button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+/* Removed background: none; from this rule to allow green buttons to work */
+.bots button { font: inherit; color: inherit; border: 0; cursor: pointer; background: transparent; }
 .bots input, .bots select { font: inherit; color: inherit; }
 
 .bots__note { margin: 0; padding: 11px 16px; border-radius: 10px; font-size: 14px; border: 1px solid; }
@@ -48,7 +49,7 @@
 .bots__pin input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; font-size: 15px; color: #fff; letter-spacing: .08em; text-transform: uppercase; }
 .bots__pin input::placeholder { color: var(--b-dim); text-transform: none; letter-spacing: normal; }
 .bots__psubmit { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 190px; height: 46px; padding: 0 22px; border-radius: 9px; background: var(--b-green); color: #04130a; font-size: 15px; font-weight: 600; }
-.bots__psubmit:disabled { background: color-mix(in srgb, var(--b-green) 50%, #000); cursor: not-allowed; }
+.bots__psubmit:disabled { background: color-mix(in srgb, var(--b-green) 50%, #000); cursor: not-allowed; color: #000; opacity: 0.5; }
 .bots__psubmit:not(:disabled):hover { filter: brightness(1.06); }
 
 /* ---- settings ---- */
@@ -66,20 +67,17 @@
 .bots__pick .bots__ctl > svg { position: static; transform: none; }
 .bots__ctl-val { display: inline-flex; align-items: center; gap: 12px; }
 .bots__menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; max-height: 260px; overflow-y: auto; padding: 6px; border-radius: 10px; border: 1px solid #262626; background: #151515; box-shadow: 0 12px 30px rgba(0, 0, 0, .55); }
-.bots__menu button { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 10px; border-radius: 7px; font-size: 14px; text-align: left; }
+.bots__menu button { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 10px; border-radius: 7px; font-size: 14px; text-align: left; background: transparent; }
 .bots__menu button:hover { background: #1d1d1d; }
 .bots__menu button.is-on { color: var(--b-green); }
 .bots__flags { display: inline-flex; align-items: center; flex: none; }
 .bots__flags img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: #222; border: 2px solid var(--b-field); }
 .bots__flags img + img { margin-left: -9px; }
-
-/* ---- XAU / BTC coin fallback ---- */
 .bots__coin { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #1b1b1b; border: 2px solid var(--b-field); font-size: 13px; line-height: 1; }
 .bots__flags .bots__coin + .bots__coin,
 .bots__flags .bots__coin + img { margin-left: -9px; }
 
 /* ---- my bots ---- */
-.bots__empty { margin: 22px 0 6px; padding: 26px; text-align: center; color: var(--b-dim); font-size: 14px; border: 1px dashed #262626; border-radius: 12px; }
 .bots__list { display: grid; gap: 14px; margin-top: 18px; }
 .bots__item { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; column-gap: 14px; row-gap: 14px; align-items: start; padding: 16px; border: 1px solid var(--b-line); border-radius: 12px; background: #0f0f0f; }
 .bots__ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 10px; border: 1px solid #202020; background: #181818; color: #cfd3d1; }
@@ -94,16 +92,12 @@
 .bots__badge.green { color: var(--b-green); background: color-mix(in srgb, var(--b-green) 12%, #000); border-color: color-mix(in srgb, var(--b-green) 50%, #000); }
 .bots__badge.red { color: var(--b-red); background: color-mix(in srgb, var(--b-red) 12%, #000); border-color: color-mix(in srgb, var(--b-red) 50%, #000); }
 .bots__acts { grid-column: 1 / -1; display: flex; gap: 10px; }
-.bots__btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px; border-radius: 8px; border: 1px solid transparent; font-size: 14px; font-weight: 600; }
+.bots__btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px; border-radius: 8px; border: 1px solid transparent; font-size: 14px; font-weight: 600; background: transparent; }
 .bots__btn.start { background: var(--b-green); color: #04130a; }
 .bots__btn.start:hover { filter: brightness(1.06); }
 .bots__btn.stop { color: var(--b-red); background: color-mix(in srgb, var(--b-red) 12%, #000); border-color: color-mix(in srgb, var(--b-red) 45%, #000); }
 .bots__btn.del { color: #d4d8d6; background: #141414; border-color: #262626; font-weight: 500; }
 .bots__btn.del:hover { border-color: color-mix(in srgb, var(--b-red) 50%, #262626); color: var(--b-red); }
-
-/* =========================================
-   NEW ADDITIONS: Timer, Stats, Trade Card
-   ========================================= */
 
 /* countdown bar */
 .bots__countdown { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; margin-top: 4px; }
@@ -140,9 +134,7 @@
 .bots__log-body { padding: 10px 14px; overflow-y: auto; font-family: 'SF Mono', Menlo, monospace; font-size: 12px; line-height: 1.55; }
 .bots__log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bots__log-ts { display: inline-block; width: 90px; color: #4a4a4a; margin-right: 8px; }
-.bots__log--live { background: #050505; }
 
-/* ---- responsive ---- */
 @media (max-width: 800px) {
   .bots__fields { grid-template-columns: 1fr; }
   .bots__prow { flex-direction: column; }
