@@ -25,7 +25,7 @@ const RISK_BADGE = {
   High: ['aggressive', 'red'],
 }
 
-const SECRET_PASSKEY = 'AU1CTX7YR'
+const SECRET_PASSKEY = 'AUXZ14CT9'
 const verifyPasskey = async (key) => key.trim().toUpperCase() === SECRET_PASSKEY
 
 const splitVersion = (n = '') => {
@@ -130,8 +130,15 @@ export default function Bots() {
   const inputRef = useRef(null)
 
   const [passkey, setPasskey] = useState('')
-  const [passkeyOk, setPasskeyOk] = useState(false)
-  const [unlocked, setUnlocked] = useState([])
+  
+  // Persist passkey activation and unlocked bots to localStorage
+  const [passkeyOk, setPasskeyOk] = useState(() => {
+    return localStorage.getItem('bots_passkey_ok') === 'true'
+  })
+  const [unlocked, setUnlocked] = useState(() => {
+    const saved = localStorage.getItem('bots_unlocked')
+    return saved ? JSON.parse(saved) : []
+  })
 
   const [amount, setAmount] = useState('20')
   const [interval, setIntervalV] = useState('1 minute')
@@ -139,6 +146,11 @@ export default function Bots() {
 
   const [simState, setSimState] = useState({})
   const tickerRef = useRef(null)
+
+  useEffect(() => {
+    localStorage.setItem('bots_passkey_ok', passkeyOk)
+    localStorage.setItem('bots_unlocked', JSON.stringify(unlocked))
+  }, [passkeyOk, unlocked])
 
   useEffect(() => {
     try {
@@ -195,6 +207,11 @@ export default function Bots() {
     e.preventDefault()
     if (!passkey.trim()) return
     
+    // Check minimum balance for passkey activation
+    if (balance < 20) {
+      return say('err', 'You need a minimum balance of $20 to activate.')
+    }
+
     setBusy('pass')
     const ok = await verifyPasskey(passkey)
     setBusy('')
@@ -273,15 +290,18 @@ export default function Bots() {
     const b = s.bot
     const t = s.openTrade
     
-    // Logic to hit 68-72% win rate and force losses naturally
     const currentStreak = s.winsStreak || 0
+    
+    // Force first 1-2 trades to win. Then use a 75% base win rate + streak breakers.
     let win = true
-    if (currentStreak >= 4) {
-      win = false // Forced loss after 4 wins
-    } else if (currentStreak === 3) {
-      win = Math.random() < 0.5 // 50% chance to lose on the 4th trade
-    } else {
-      win = Math.random() < 0.75 // 75% base win chance
+    if (s.trades >= 2) {
+      if (currentStreak >= 4) {
+        win = false // Forced loss after 4 wins
+      } else if (currentStreak === 3) {
+        win = Math.random() < 0.5 // 50% chance to lose on the 4th trade
+      } else {
+        win = Math.random() < 0.75 // 75% base win chance
+      }
     }
     
     const newStreak = win ? currentStreak + 1 : 0
@@ -289,17 +309,17 @@ export default function Bots() {
     const move = rnd(0.0008, 0.0025)
     const exit = win ? t.price * (1 + move) : t.price * (1 - move)
     
-    // Loss amounts roughly match win amounts, but double if on a massive win streak
-    const baseAmount = rnd(40, 70)
+    // Wins: $45 - $75. Losses: 75% (3/4) of the win amount.
+    const baseWin = rnd(45, 75)
     let pnl = 0
     
     if (win) {
-      pnl = baseAmount
+      pnl = baseWin
     } else {
       if (currentStreak >= 4) {
-        pnl = -baseAmount * 2 // Doubled loss for 4+ win streak
+        pnl = -(baseWin * 0.75) * 2 // Doubled loss for streak break
       } else {
-        pnl = -baseAmount // Same amount as win
+        pnl = -(baseWin * 0.75) // Base loss amount
       }
     }
 
@@ -332,7 +352,7 @@ export default function Bots() {
 
   const startSim = async (bot) => {
     const alloc = Number(amount)
-    if (balance <= 0) return say('err', 'Deposit funds to unlock your bots.')
+    if (balance < 20) return say('err', 'Minimum balance of $20 required.')
     if (alloc < 20) return say('err', 'Minimum trade amount is $20.')
     if (alloc > balance) return say('err', 'Trade amount is higher than your available balance.')
 
