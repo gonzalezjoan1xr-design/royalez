@@ -131,7 +131,7 @@ export default function Bots() {
 
   const [passkey, setPasskey] = useState('')
   
-  // Persist passkey activation and unlocked bots to localStorage
+  // Persist passkey activation and unlocked bots
   const [passkeyOk, setPasskeyOk] = useState(() => {
     return localStorage.getItem('bots_passkey_ok') === 'true'
   })
@@ -147,6 +147,15 @@ export default function Bots() {
   const [simState, setSimState] = useState({})
   const tickerRef = useRef(null)
 
+  // Generate and persist a unique target win rate (67% - 78%) per user
+  const targetWinRate = useRef(
+    Number(localStorage.getItem('bot_target_winrate')) || (() => {
+      const rate = rnd(0.67, 0.78)
+      localStorage.setItem('bot_target_winrate', rate)
+      return rate
+    })()
+  ).current
+
   useEffect(() => {
     localStorage.setItem('bots_passkey_ok', passkeyOk)
     localStorage.setItem('bots_unlocked', JSON.stringify(unlocked))
@@ -156,9 +165,7 @@ export default function Bots() {
     try {
       const saved = localStorage.getItem('bots_sim_state')
       if (saved) setSimState(JSON.parse(saved))
-    } catch (e) {
-      console.warn('Could not load state', e)
-    }
+    } catch (e) {}
   }, [])
 
   useEffect(() => {
@@ -206,11 +213,7 @@ export default function Bots() {
   const activate = async (e) => {
     e.preventDefault()
     if (!passkey.trim()) return
-    
-    // Check minimum balance for passkey activation
-    if (balance < 20) {
-      return say('err', 'You need a minimum balance of $20 to activate.')
-    }
+    if (balance < 20) return say('err', 'You need a minimum balance of $20 to activate.')
 
     setBusy('pass')
     const ok = await verifyPasskey(passkey)
@@ -289,37 +292,55 @@ export default function Bots() {
   const resolveTrade = (s, now) => {
     const b = s.bot
     const t = s.openTrade
-    
-    const currentStreak = s.winsStreak || 0
-    
-    // Force first 1-2 trades to win. Then use a 75% base win rate + streak breakers.
+    const winsStreak = s.winsStreak || 0
+    const lossStreak = s.lossStreak || 0
+    const trades = s.trades || 0
+    const wins = s.wins || 0
+
     let win = true
-    if (s.trades >= 2) {
-      if (currentStreak >= 4) {
-        win = false // Forced loss after 4 wins
-      } else if (currentStreak === 3) {
-        win = Math.random() < 0.5 // 50% chance to lose on the 4th trade
+
+    // 1. Guarantee first 2 wins
+    if (trades < 2) {
+      win = true
+    } 
+    // 2. Never lose more than 2 in a row
+    else if (lossStreak >= 2) {
+      win = true
+    } 
+    // 3. Never win more than 4 in a row
+    else if (winsStreak >= 4) {
+      win = false
+    } 
+    else if (winsStreak === 3) {
+      win = Math.random() < 0.5
+    } 
+    // 4. Balance to hit the unique target win rate
+    else {
+      const currentWinRate = wins / trades
+      if (currentWinRate > targetWinRate + 0.05) {
+        win = false // Force loss if winning too much
+      } else if (currentWinRate < targetWinRate - 0.05) {
+        win = true // Force win if losing too much
       } else {
-        win = Math.random() < 0.75 // 75% base win chance
+        win = Math.random() < targetWinRate
       }
     }
-    
-    const newStreak = win ? currentStreak + 1 : 0
+
+    const newWinStreak = win ? winsStreak + 1 : 0
+    const newLossStreak = win ? 0 : lossStreak + 1
 
     const move = rnd(0.0008, 0.0025)
     const exit = win ? t.price * (1 + move) : t.price * (1 - move)
     
-    // Wins: $45 - $75. Losses: 75% (3/4) of the win amount.
-    const baseWin = rnd(45, 75)
     let pnl = 0
-    
     if (win) {
-      pnl = baseWin
+      pnl = rnd(45, 75)
     } else {
-      if (currentStreak >= 4) {
-        pnl = -(baseWin * 0.75) * 2 // Doubled loss for streak break
+      const baseLoss = rnd(35, 40)
+      if (winsStreak >= 4) {
+        pnl = -(baseLoss * 2) // Double loss for streak break
       } else {
-        pnl = -(baseWin * 0.75) // Base loss amount
+        pnl = -baseLoss
       }
     }
 
@@ -340,9 +361,10 @@ export default function Bots() {
       ...s,
       log: [...closing, ...s.log].slice(0, 60),
       openTrade: null,
-      trades: s.trades + 1,
-      wins: s.wins + (win ? 1 : 0),
-      winsStreak: newStreak,
+      trades: trades + 1,
+      wins: wins + (win ? 1 : 0),
+      winsStreak: newWinStreak,
+      lossStreak: newLossStreak,
       pnl: s.pnl + pnl,
       lastTrade: { side: t.side, price: t.price, exit, pnl, win, pair: b.pair, isPending: false },
       nextTradeAt: now + 60_000, 
@@ -373,7 +395,7 @@ export default function Bots() {
       [bot.id]: {
         bot, active: true,
         allocation: alloc,
-        trades: 0, wins: 0, winsStreak: 0, pnl: 0,
+        trades: 0, wins: 0, winsStreak: 0, lossStreak: 0, pnl: 0,
         openTrade: null,
         lastTrade: null,
         nextTradeAt: Date.now() + 60_000,
