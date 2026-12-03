@@ -25,7 +25,7 @@ const RISK_BADGE = {
   High: ['aggressive', 'red'],
 }
 
-const SECRET_PASSKEY = 'AUXZ14CT9'
+const SECRET_PASSKEY = 'AU1CTX7YR'
 const verifyPasskey = async (key) => key.trim().toUpperCase() === SECRET_PASSKEY
 
 const splitVersion = (n = '') => {
@@ -133,7 +133,7 @@ export default function Bots() {
   const [passkeyOk, setPasskeyOk] = useState(false)
   const [unlocked, setUnlocked] = useState([])
 
-  const [amount, setAmount] = useState('200')
+  const [amount, setAmount] = useState('20')
   const [interval, setIntervalV] = useState('1 minute')
   const [asset, setAsset] = useState('XAU/USD')
 
@@ -273,19 +273,35 @@ export default function Bots() {
     const b = s.bot
     const t = s.openTrade
     
-    // Win Streak Logic: 4 wins in a row guarantees the 5th is a loss
+    // Logic to hit 68-72% win rate and force losses naturally
     const currentStreak = s.winsStreak || 0
     let win = true
     if (currentStreak >= 4) {
-      win = false 
+      win = false // Forced loss after 4 wins
+    } else if (currentStreak === 3) {
+      win = Math.random() < 0.5 // 50% chance to lose on the 4th trade
     } else {
-      win = Math.random() > 0.08 
+      win = Math.random() < 0.75 // 75% base win chance
     }
+    
     const newStreak = win ? currentStreak + 1 : 0
 
     const move = rnd(0.0008, 0.0025)
     const exit = win ? t.price * (1 + move) : t.price * (1 - move)
-    const pnl = win ? rnd(40, 70) : -rnd(15, 35)
+    
+    // Loss amounts roughly match win amounts, but double if on a massive win streak
+    const baseAmount = rnd(40, 70)
+    let pnl = 0
+    
+    if (win) {
+      pnl = baseAmount
+    } else {
+      if (currentStreak >= 4) {
+        pnl = -baseAmount * 2 // Doubled loss for 4+ win streak
+      } else {
+        pnl = -baseAmount // Same amount as win
+      }
+    }
 
     setTimeout(async () => {
       await supabase.rpc('increment_balance', { p_user_id: user.id, p_delta: pnl })
@@ -317,7 +333,7 @@ export default function Bots() {
   const startSim = async (bot) => {
     const alloc = Number(amount)
     if (balance <= 0) return say('err', 'Deposit funds to unlock your bots.')
-    if (!(alloc > 0)) return say('err', 'Enter a valid trade amount.')
+    if (alloc < 20) return say('err', 'Minimum trade amount is $20.')
     if (alloc > balance) return say('err', 'Trade amount is higher than your available balance.')
 
     const { error } = await supabase.rpc('deduct_balance',
@@ -353,7 +369,6 @@ export default function Bots() {
   const stopSim = async (bot) => {
     let sToStop = null;
 
-    // Instantly update state to locked (active: false) to prevent multi-clicking
     setSimState(prev => {
       const s = prev[bot.id];
       if (!s || !s.active) return prev;
@@ -361,7 +376,6 @@ export default function Bots() {
       return { ...prev, [bot.id]: { ...s, active: false, openTrade: null } };
     });
 
-    // If it was already stopped, exit immediately (prevents duplicate notifications)
     if (!sToStop) return;
 
     if (sToStop.allocation > 0) {
@@ -449,7 +463,8 @@ export default function Bots() {
         <div className="bots__fields">
           <div className="bots__field">
             <label htmlFor="bot-amt">Trade Amount ($)</label>
-            <input id="bot-amt" className="bots__ctl" type="number" min="0"
+            <input id="bot-amt" className="bots__ctl" type="number" min="20"
+                   placeholder="20"
                    value={amount} onChange={(e) => setAmount(e.target.value)} />
           </div>
           <div className="bots__field">
